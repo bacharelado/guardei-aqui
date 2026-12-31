@@ -1,0 +1,13 @@
+name = "guardei-aqui"
+main = "src/index.js"
+compatibility_date = "2026-12-29"
+
+[assets]
+directory = "public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "guardei-aqui"
+database_id = "84187d6a-6638-4fe2-a38e-f657372c7bd1"
