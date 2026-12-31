@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Guardei Aqui</title>
+<style>
+:root{--fundo:#eef1f7;--folha:#fff;--tinta:#14213d;--suave:#56607a;--linha:#cdd4e3;--marca:#ffd84d;--agente:#0b6e6a;--erro:#a3231f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--fundo:#101727;--folha:#19233a;--tinta:#eef1f7;--suave:#a9b3cb;--linha:#323e5c;--agente:#6fd3cc;--erro:#ff9a94;color-scheme:dark}}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--fundo);color:var(--tinta);font:1rem/1.55 system-ui,sans-serif;overflow-wrap:anywhere;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header,main,footer{max-width:36rem;margin:0 auto;padding:1rem 1.25rem}
+header{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+header strong{font-size:1.125rem;border-bottom:.35rem solid var(--marca)}
+h1{font-size:clamp(2.25rem,11vw,3.5rem);line-height:1.05;letter-spacing:-.03em;margin:.5rem 0 1rem}
+h2{font-size:1.375rem;margin:2.5rem 0 .75rem}
+h3{font-size:.95rem;margin:1.25rem 0 .5rem;color:var(--suave)}
+form{display:grid;gap:.9rem;margin-top:1rem}
+label{display:grid;gap:.3rem;font-weight:600}
+label.opcao{display:flex;align-items:center;gap:.6rem;font-weight:400}
+input,textarea{font:inherit;color:inherit;background:var(--folha);border:1px solid var(--linha);border-radius:.6rem;padding:.75rem;width:100%}
+input[type=checkbox]{width:1.25rem;height:1.25rem;accent-color:var(--agente)}
+textarea{min-height:11rem;resize:vertical;font-size:1.25rem;line-height:2rem;margin-top:.3rem}
+button{font:inherit;font-weight:700;border:2px solid var(--tinta);border-radius:.6rem;background:var(--tinta);color:var(--fundo);padding:.65rem 1rem;cursor:pointer}
+button.claro{background:transparent;color:var(--tinta)}
+button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--agente);outline-offset:2px}
+.abas,.acoes{display:flex;gap:.5rem;margin-top:.6rem}
+.abas button,.acoes button{flex:1}
+#guardar{width:100%;margin-top:.6rem}
+#mes{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:1.25rem}
+#mes span{width:1.5rem;height:1.5rem;display:grid;place-items:center;font-size:.7rem;border-radius:4px;color:var(--suave)}
+#mes span.tem{background:var(--marca);color:#14213d;font-weight:700}
+#mes span.hoje{outline:2px solid var(--tinta)}
+article{background:var(--folha);border-radius:.6rem;padding:.8rem 1rem;margin-bottom:.5rem}
+article.agente{border-left:4px solid var(--agente)}
+article p{white-space:pre-wrap}
+small{display:block;color:var(--suave);font-size:.8rem;margin-top:.35rem}
+.agente small{color:var(--agente)}
+#resumo{background:var(--marca);color:#14213d;border-radius:.6rem;padding:1rem;margin-top:.75rem;white-space:pre-line}
+#nova{border:2px dashed var(--agente);border-radius:.6rem;padding:1rem;margin-top:1rem}
+#nova input{font-family:monospace;margin-top:.5rem}
+.erro{color:var(--erro);margin-top:.5rem}
+.suave,footer{color:var(--suave);font-size:.875rem}
+</style>
+</head>
+<body>
+<header><strong>Guardei Aqui</strong><button id="sair" class="claro" type="button" hidden>Sair</button></header>
+<main>
+<p id="carregando">Abrindo…</p>
+
+<section id="entrada" hidden>
+<h1>O seu dia não precisa se perder.</h1>
+<div class="abas">
+<button id="abaEntrar" type="button">Entrar</button>
+<button id="abaCriar" class="claro" type="button">Criar conta</button>
+</div>
+<form id="conta">
+<label id="campoNome" hidden>Nome<input id="nome" autocomplete="name" maxlength="60" disabled required></label>
+<label>E-mail<input id="email" type="email" autocomplete="email" maxlength="120" required></label>
+<label>Senha<input id="senha" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label>
+<button id="enviar">Entrar</button>
+</form>
+<p id="avisoConta" class="erro" role="alert"></p>
+</section>
+
+<section id="area" hidden>
+<p id="ola"></p>
+<h1 id="hoje"></h1>
+<div id="mes" aria-label="Dias deste mês com registro"></div>
+<label for="texto">O que rolou hoje?</label>
+<textarea id="texto" maxlength="4000"></textarea>
+<button id="guardar" type="button">Guardar</button>
+<p id="avisoTexto" role="status"></p>
+
+<div id="blocoPendentes" hidden>
+<h2>Seu agente escreveu, você decide</h2>
+<div id="pendentes"></div>
+</div>
+<p id="avisoPendente" class="erro" role="alert"></p>
+
+<h2>Resumo</h2>
+<button id="resumir" class="claro" type="button">Resumir meu mês</button>
+<div id="resumo" role="status" hidden></div>
+
+<h2>Meus dias</h2>
+<div id="lista"></div>
+<button id="mais" class="claro" type="button" hidden>Ver mais antigos</button>
+<p id="avisoLista" class="erro" role="alert"></p>
+
+<h2>Meu agente</h2>
+<form id="gerar">
+<label>Nome do agente<input id="nomeAgente" maxlength="60" required autocomplete="off"></label>
+<label class="opcao"><input id="escrever" type="checkbox" checked>Pode escrever (você aprova antes)</label>
+<label class="opcao"><input id="consultar" type="checkbox">Pode consultar seus registros</label>
+<button id="criarChave">Gerar chave</button>
+</form>
+<div id="nova" hidden>
+<strong>Guarde agora. Esta chave não aparece de novo.</strong>
+<input id="chave" readonly aria-label="Chave do agente">
+<div class="acoes">
+<button id="copiar" type="button">Copiar</button>
+<button id="ocultar" class="claro" type="button">Já guardei</button>
+</div>
+</div>
+<p id="avisoChave" role="status"></p>
+<div id="chaves"></div>
+</section>
+</main>
+<footer>O que você guarda é seu.</footer>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const criar=(tag,texto,classe)=>{const e=document.createElement(tag);if(texto)e.textContent=texto;if(classe)e.className=classe;return e};
+const hojeIso=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Manaus",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const data=dia=>new Date(dia+"T12:00:00");
+const formato=(d,o)=>d.toLocaleDateString("pt-BR",o);
+const autor=r=>r.autor==="agente"?"Agente "+r.nome_agente:"Você";
+let registros=[],paginas=1,temMais=false,pedido=0,modoCriar=false;
+
+const api=async(caminho,metodo="GET",corpo)=>{
+let r;
+try{
+r=await fetch(caminho,{method:metodo,credentials:"same-origin",cache:"no-store",headers:corpo?{"content-type":"application/json"}:{},body:corpo?JSON.stringify(corpo):undefined});
+}catch{throw new Error("Sem conexão. Confira a internet e tente de novo.")}
+const d=await r.json().catch(()=>null);
+if(!r.ok||!d){const e=new Error(d&&d.erro||"Não consegui falar com o servidor. Tente de novo.");e.status=r.status;throw e}
+return d;
+};
+
+const expirou=()=>{$("area").hidden=true;location.hash="expirou";location.reload()};
+
+const tentar=async(botao,aviso,acao)=>{
+botao.disabled=true;
+aviso.textContent="";
+try{await acao()}
+catch(e){
+if(e.status===401&&!$("area").hidden)return expirou();
+aviso.textContent=e.message;
+}
+finally{botao.disabled=false}
+};
+
+const cartao=r=>{
+const item=criar("article","",r.autor==="agente"?"agente":"");
+const hora=new Date(r.criado_em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+item.append(criar("p",r.texto),criar("small",autor(r)+", guardado às "+hora));
+return item;
+};
+
+const desenhar=pendentes=>{
+const iso=hojeIso(),hoje=data(iso);
+$("hoje").textContent=formato(hoje,{weekday:"long",day:"numeric",month:"long"});
+const marcados=new Set(registros.filter(r=>r.dia.startsWith(iso.slice(0,7))).map(r=>Number(r.dia.slice(8))));
+const total=new Date(hoje.getFullYear(),hoje.getMonth()+1,0).getDate();
+$("mes").replaceChildren(...Array.from({length:total},(_,i)=>criar("span",String(i+1),[marcados.has(i+1)?"tem":"",i+1===hoje.getDate()?"hoje":""].join(" ").trim())));
+$("lista").replaceChildren();
+let mes="",dia="";
+registros.forEach(r=>{
+const d=data(r.dia),m=formato(d,{month:"long",year:"numeric"});
+if(m!==mes){mes=m;$("lista").append(criar("h2",m))}
+if(r.dia!==dia){dia=r.dia;$("lista").append(criar("h3",formato(d,{weekday:"long",day:"numeric"})))}
+$("lista").append(cartao(r));
+});
+if(!registros.length)$("lista").append(criar("p","Nada guardado ainda. Comece pelo dia de hoje.","suave"));
+$("mais").hidden=!temMais;
+$("blocoPendentes").hidden=!pendentes.length;
+$("pendentes").replaceChildren(...pendentes.map(r=>{
+const item=cartao(r),acoes=criar("div","","acoes");
+item.prepend(criar("h3",formato(data(r.dia),{day:"numeric",month:"long"})));
+[["Aprovar","aprovar",""],["Descartar","descartar","claro"]].forEach(([rotulo,rota,classe])=>{
+const b=criar("button",rotulo,classe);
+b.type="button";
+b.onclick=()=>tentar(b,$("avisoPendente"),async()=>{
+await api("/api/registros/"+encodeURIComponent(r.id)+"/"+rota,"POST");
+await carregar();
+});
+acoes.append(b);
+});
+item.append(acoes);
+return item;
+}));
+};
+
+const carregar=async()=>{
+const meu=++pedido,inicio=hojeIso().slice(0,7)+"-01";
+const pendentes=await api("/api/registros?status=pendente&limite=100");
+const todos=[];
+let pagina=0,resposta;
+do{
+resposta=await api("/api/registros?limite=100&pagina="+(++pagina));
+todos.push(...resposta.registros);
+}while(resposta.mais&&(pagina<paginas||todos.at(-1).dia>=inicio));
+if(meu!==pedido)return;
+registros=todos;
+paginas=pagina;
+temMais=resposta.mais;
+$("resumo").hidden=true;
+desenhar(pendentes.registros);
+};
+
+const carregarChaves=async()=>{
+const {chaves}=await api("/api/chaves");
+$("chaves").replaceChildren(...chaves.map(c=>{
+const item=criar("article");
+const pode=[c.pode_escrever?"escrever":"",c.pode_consultar?"consultar":""].filter(Boolean).join(" e ");
+const uso=c.ultimo_uso_em?"Último uso em "+formato(new Date(c.ultimo_uso_em)):"Nunca usada";
+item.append(criar("p",c.nome_agente),criar("small","Pode "+pode+". "+(c.revogada_em?"Revogada.":uso+".")));
+if(!c.revogada_em){
+const b=criar("button","Revogar","claro");
+b.type="button";
+let confirmar=false;
+b.onclick=()=>{
+if(!confirmar){confirmar=true;b.textContent="Confirmar revogação";return}
+tentar(b,$("avisoChave"),async()=>{
+await api("/api/chaves/"+encodeURIComponent(c.id),"DELETE");
+esconderChave();
+await carregarChaves();
+});
+};
+item.append(b);
+}
+return item;
+}));
+};
+
+const esconderChave=()=>{$("chave").value="";$("nova").hidden=true};
+
+const mostrarArea=nome=>{
+$("carregando").hidden=true;
+$("entrada").hidden=true;
+$("area").hidden=false;
+$("sair").hidden=false;
+$("ola").textContent=nome?"Oi, "+nome+". Hoje é":"Hoje é";
+$("hoje").textContent=formato(data(hojeIso()),{weekday:"long",day:"numeric",month:"long"});
+};
+
+const abrirArea=async nome=>{
+mostrarArea(nome);
+for(const [acao,aviso] of [[carregar,$("avisoLista")],[carregarChaves,$("avisoChave")]]){
+try{await acao()}
+catch(e){if(e.status===401)return expirou();aviso.textContent=e.message}
+}
+};
+
+const alternar=criando=>{
+modoCriar=criando;
+$("campoNome").hidden=!criando;
+$("nome").disabled=!criando;
+$("senha").autocomplete=criando?"new-password":"current-password";
+$("enviar").textContent=criando?"Criar conta":"Entrar";
+$("abaEntrar").className=criando?"claro":"";
+$("abaCriar").className=criando?"":"claro";
+$("avisoConta").textContent="";
+};
+$("abaEntrar").onclick=()=>alternar(false);
+$("abaCriar").onclick=()=>alternar(true);
+
+$("conta").onsubmit=e=>{
+e.preventDefault();
+tentar($("enviar"),$("avisoConta"),async()=>{
+const corpo={email:$("email").value.trim(),senha:$("senha").value};
+if(modoCriar)corpo.nome=$("nome").value.trim();
+const {usuario}=await api(modoCriar?"/api/conta":"/api/entrar","POST",corpo);
+$("conta").reset();
+await abrirArea(usuario.nome);
+});
+};
+
+$("guardar").onclick=()=>{
+const texto=$("texto").value.trim();
+if(!texto){$("avisoTexto").textContent="Escreva algo antes de guardar.";return}
+tentar($("guardar"),$("avisoTexto"),async()=>{
+await api("/api/registros","POST",{texto});
+$("texto").value="";
+$("avisoTexto").textContent="Guardado no dia de hoje.";
+try{await carregar()}
+catch(e){if(e.status===401)return expirou();$("avisoTexto").textContent="Guardado. A lista não atualizou: "+e.message}
+});
+};
+
+$("mais").onclick=()=>tentar($("mais"),$("avisoLista"),async()=>{
+paginas++;
+await carregar();
+});
+
+$("resumir").onclick=()=>tentar($("resumir"),$("avisoLista"),async()=>{
+await carregar();
+const mes=hojeIso().slice(0,7),doMes=registros.filter(r=>r.dia.startsWith(mes)).reverse();
+const dias=new Map();
+doMes.forEach(r=>dias.set(r.dia,[...(dias.get(r.dia)||[]),r.texto]));
+const meus=doMes.filter(r=>r.autor==="usuario").length;
+const linhas=[...dias].map(([k,v])=>{const t=v.join(" ").replace(/\s+/g," ");return "Dia "+Number(k.slice(8))+": "+(t.length>90?t.slice(0,90).trim()+"…":t)});
+$("resumo").textContent=doMes.length?"Registros em "+formato(data(mes+"-01"),{month:"long"})+": "+doMes.length+"\nDias com registro: "+dias.size+"\nEscritos por você: "+meus+"\nEscritos pelo agente: "+(doMes.length-meus)+"\n\n"+linhas.join("\n"):"Ainda não há registros neste mês.";
+$("resumo").hidden=false;
+});
+
+$("gerar").onsubmit=e=>{
+e.preventDefault();
+tentar($("criarChave"),$("avisoChave"),async()=>{
+const corpo={nome:$("nomeAgente").value.trim(),escrever:$("escrever").checked,consultar:$("consultar").checked};
+if(!corpo.escrever&&!corpo.consultar)throw new Error("Escolha ao menos uma permissão.");
+const {chave}=await api("/api/chaves","POST",corpo);
+$("chave").value=chave;
+$("nova").hidden=false;
+$("nomeAgente").value="";
+await carregarChaves();
+});
+};
+
+$("copiar").onclick=async()=>{
+try{await navigator.clipboard.writeText($("chave").value);$("avisoChave").textContent="Chave copiada."}
+catch{$("chave").select();$("avisoChave").textContent="Selecione e copie a chave."}
+};
+$("ocultar").onclick=esconderChave;
+addEventListener("pagehide",esconderChave);
+
+$("sair").onclick=()=>tentar($("sair"),$("avisoLista"),async()=>{
+await api("/api/sair","POST");
+$("area").hidden=true;
+esconderChave();
+location.reload();
+});
+
+document.addEventListener("visibilitychange",()=>{
+if(document.visibilityState==="visible"&&!$("area").hidden)carregar().catch(e=>{if(e.status===401)expirou();else $("avisoLista").textContent=e.message});
+});
+
+(async()=>{
+const venceu=location.hash==="#expirou";
+if(venceu)history.replaceState(null,"",location.pathname);
+try{
+await carregar();
+mostrarArea("");
+await carregarChaves();
+}catch(e){
+if(!$("area").hidden){if(e.status===401)return expirou();$("avisoChave").textContent=e.message;return}
+$("carregando").hidden=true;
+$("entrada").hidden=false;
+$("avisoConta").textContent=e.status!==401?e.message:venceu?"Sua sessão terminou. Entre de novo.":"";
+}
+})();
+})();
+</script>
+</body>
+</html>
