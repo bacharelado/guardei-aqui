@@ -290,6 +290,16 @@ async function rotear(req, env) {
 export default {
   async fetch(req, env) {
     try {
+      const caminho = new URL(req.url).pathname;
+      if (!caminho.startsWith("/api/")) {
+        const asset = await env.ASSETS.fetch(req);
+        if (caminho === "/" || caminho === "/index.html") {
+          const headers = new Headers(asset.headers);
+          headers.set("Content-Type", "text/html; charset=utf-8");
+          return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
+        }
+        return asset;
+      }
       return await rotear(req, env);
     } catch (erro) {
       if (erro instanceof Falha) return json({ erro: erro.message }, erro.status);
