@@ -87,7 +87,7 @@ function campo(valor, maximo, nome) {
 }
 
 function campoSenha(valor) {
-  if (typeof valor !== "string" || valor.length < 8 || valor.length > 128) throw new Falha(400, "A senha precisa ter de 8 a 128 caracteres.");
+  if (typeof valor !== "string" || valor.length < 5 || valor.length > 128) throw new Falha(400, "A senha precisa ter mais de 4 caracteres.");
   return valor;
 }
 
@@ -290,16 +290,6 @@ async function rotear(req, env) {
 export default {
   async fetch(req, env) {
     try {
-      const caminho = new URL(req.url).pathname;
-      if (!caminho.startsWith("/api/")) {
-        const asset = await env.ASSETS.fetch(req);
-        if (caminho === "/" || caminho === "/index.html") {
-          const headers = new Headers(asset.headers);
-          headers.set("Content-Type", "text/html; charset=utf-8");
-          return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
-        }
-        return asset;
-      }
       return await rotear(req, env);
     } catch (erro) {
       if (erro instanceof Falha) return json({ erro: erro.message }, erro.status);
