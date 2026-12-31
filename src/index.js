@@ -1,5 +1,7 @@
 const DIAS_SESSAO = 30;
 const ITERACOES = 100000;
+const TENTATIVAS_MAXIMAS = 10;
+const JANELA_TENTATIVAS_MS = 15 * 60000;
 const CORPO_MAXIMO = 32768;
 const COOKIE = "__Host-sessao";
 const FUSO = "America/Manaus";
@@ -203,10 +205,19 @@ async function rotear(req, env) {
     const email = campoEmail(corpo.email);
     const senha = campoSenha(corpo.senha);
     const usuario = await env.DB.prepare("SELECT id, nome, email, senha_hash FROM usuarios WHERE email = ?").bind(email).first();
+    if (usuario) {
+      const desde = new Date(Date.now() - JANELA_TENTATIVAS_MS).toISOString();
+      const recentes = await env.DB.prepare("SELECT COUNT(*) AS total FROM auditoria WHERE usuario_id = ? AND acao = 'entrada_falhou' AND criado_em > ?")
+        .bind(usuario.id, desde).first();
+      if (recentes.total >= TENTATIVAS_MAXIMAS) throw new Falha(429, "Muitas tentativas. Espere 15 minutos e tente de novo.");
+    }
     let confere = false;
     if (usuario) confere = await conferirSenha(senha, usuario.senha_hash);
     else await derivar(senha, new Uint8Array(16), ITERACOES);
-    if (!confere) throw new Falha(401, "E-mail ou senha incorretos.");
+    if (!confere) {
+      if (usuario) await auditar(env, usuario.id, "sistema", null, "entrada_falhou", "usuario", usuario.id).run();
+      throw new Falha(401, "E-mail ou senha incorretos.");
+    }
     const sessao = await novaSessao(env, usuario.id);
     await sessao.comando.run();
     return json({ usuario: { id: usuario.id, nome: usuario.nome, email: usuario.email } }, 200, { "set-cookie": sessao.cookie });
