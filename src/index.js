@@ -99,8 +99,8 @@ function campoEmail(valor) {
   return email;
 }
 
-function campoDia(valor) {
-  if (valor === undefined) return new Intl.DateTimeFormat("en-CA", { timeZone: FUSO, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+function campoDia(valor, fuso = FUSO) {
+  if (valor === undefined) return new Intl.DateTimeFormat("en-CA", { timeZone: fuso, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)) {
     const data = new Date(`${valor}T00:00:00Z`);
     if (!Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === valor) return valor;
@@ -147,9 +147,27 @@ async function listar(env, usuarioId, url, status, padrao, maximo) {
   if (mes !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new Falha(400, "Use o mês no formato AAAA-MM.");
   const filtro = mes ? " AND dia BETWEEN ? AND ?" : "";
   const valores = mes ? [`${mes}-01`, `${mes}-31`] : [];
-  const { results } = await env.DB.prepare(`SELECT id, texto, dia, autor, nome_agente, status, criado_em FROM registros WHERE usuario_id = ? AND status = ?${filtro} ORDER BY dia DESC, criado_em DESC, id LIMIT ? OFFSET ?`)
+  const busca = (url.searchParams.get("busca") || "").trim().slice(0, 100);
+  const achar = busca ? " AND instr(lower(texto), lower(?)) > 0" : "";
+  if (busca) valores.push(busca);
+  const { results } = await env.DB.prepare(`SELECT id, texto, dia, autor, nome_agente, status, criado_em, editado_em FROM registros WHERE usuario_id = ? AND status = ?${filtro}${achar} ORDER BY dia DESC, criado_em DESC, id LIMIT ? OFFSET ?`)
     .bind(usuarioId, status, ...valores, limite + 1, (pagina - 1) * limite).all();
   return json({ registros: results.slice(0, limite), pagina, mais: results.length > limite });
+}
+
+async function conferirComLimite(env, usuario, senha, status, mensagem) {
+  if (usuario) {
+    const desde = new Date(Date.now() - JANELA_TENTATIVAS_MS).toISOString();
+    const r = await env.DB.prepare("SELECT COUNT(*) AS total FROM auditoria WHERE usuario_id = ? AND acao = 'entrada_falhou' AND criado_em > ?").bind(usuario.id, desde).first();
+    if (r.total >= TENTATIVAS_MAXIMAS) throw new Falha(429, "Muitas tentativas. Espere 15 minutos e tente de novo.");
+  }
+  let confere = false;
+  if (usuario) confere = await conferirSenha(senha, usuario.senha_hash);
+  else await derivar(senha, new Uint8Array(16), ITERACOES);
+  if (!confere) {
+    if (usuario) await auditar(env, usuario.id, "sistema", null, "entrada_falhou", "usuario", usuario.id).run();
+    throw new Falha(status, mensagem);
+  }
 }
 
 async function rotear(req, env) {
@@ -160,7 +178,8 @@ async function rotear(req, env) {
     const chave = await exigirChave(req, env, "pode_escrever");
     const corpo = await lerCorpo(req);
     const texto = campo(corpo.texto, 4000, "texto");
-    const dia = campoDia(corpo.dia);
+    const dono = await env.DB.prepare("SELECT fuso FROM usuarios WHERE id = ?").bind(chave.usuario_id).first();
+    const dia = campoDia(corpo.dia, dono.fuso);
     const id = uuid();
     const status = chave.auto_aprovar === 1 ? "aprovado" : "pendente";
     await env.DB.batch([
@@ -188,9 +207,10 @@ async function rotear(req, env) {
     const senha = campoSenha(corpo.senha);
     const id = uuid();
     const sessao = await novaSessao(env, id);
+    const codigo = segredo();
     try {
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO usuarios (id, nome, email, senha_hash) VALUES (?, ?, ?, ?)").bind(id, nome, email, await hashSenha(senha)),
+        env.DB.prepare("INSERT INTO usuarios (id, nome, email, senha_hash, recuperacao_hash) VALUES (?, ?, ?, ?, ?)").bind(id, nome, email, await hashSenha(senha), await sha256(codigo)),
         sessao.comando,
         auditar(env, id, "usuario", id, "conta_criada", "usuario", id)
       ]);
@@ -198,7 +218,7 @@ async function rotear(req, env) {
       if (String(erro.message).includes("usuarios.email")) throw new Falha(409, "Não foi possível criar a conta com esse e-mail.");
       throw erro;
     }
-    return json({ usuario: { id, nome, email } }, 201, { "set-cookie": sessao.cookie });
+    return json({ usuario: { id, nome, email }, codigo }, 201, { "set-cookie": sessao.cookie });
   }
 
   if (rota === "POST /api/entrar") {
@@ -206,26 +226,91 @@ async function rotear(req, env) {
     const email = campoEmail(corpo.email);
     const senha = campoSenha(corpo.senha);
     const usuario = await env.DB.prepare("SELECT id, nome, email, senha_hash FROM usuarios WHERE email = ?").bind(email).first();
-    if (usuario) {
-      const desde = new Date(Date.now() - JANELA_TENTATIVAS_MS).toISOString();
-      const recentes = await env.DB.prepare("SELECT COUNT(*) AS total FROM auditoria WHERE usuario_id = ? AND acao = 'entrada_falhou' AND criado_em > ?")
-        .bind(usuario.id, desde).first();
-      if (recentes.total >= TENTATIVAS_MAXIMAS) throw new Falha(429, "Muitas tentativas. Espere 15 minutos e tente de novo.");
-    }
-    let confere = false;
-    if (usuario) confere = await conferirSenha(senha, usuario.senha_hash);
-    else await derivar(senha, new Uint8Array(16), ITERACOES);
-    if (!confere) {
-      if (usuario) await auditar(env, usuario.id, "sistema", null, "entrada_falhou", "usuario", usuario.id).run();
-      throw new Falha(401, "E-mail ou senha incorretos.");
-    }
+    await conferirComLimite(env, usuario, senha, 401, "E-mail ou senha incorretos.");
     const sessao = await novaSessao(env, usuario.id);
     await sessao.comando.run();
     return json({ usuario: { id: usuario.id, nome: usuario.nome, email: usuario.email } }, 200, { "set-cookie": sessao.cookie });
   }
 
+  if (rota === "POST /api/recuperar") {
+    const corpo = await lerCorpo(req);
+    const email = campoEmail(corpo.email);
+    const senha = campoSenha(corpo.senha);
+    const antigo = campo(corpo.codigo, 60, "código");
+    const usuario = await env.DB.prepare("SELECT id, nome, email FROM usuarios WHERE email = ? AND recuperacao_hash = ?").bind(email, await sha256(antigo)).first();
+    if (!usuario) throw new Falha(401, "E-mail ou código incorretos.");
+    const codigo = segredo();
+    const nova = await novaSessao(env, usuario.id);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE usuarios SET senha_hash = ?, recuperacao_hash = ? WHERE id = ?").bind(await hashSenha(senha), await sha256(codigo), usuario.id),
+      env.DB.prepare("UPDATE sessoes SET revogada_em = ? WHERE usuario_id = ? AND revogada_em IS NULL").bind(agora(), usuario.id),
+      env.DB.prepare("DELETE FROM auditoria WHERE usuario_id = ? AND acao = 'entrada_falhou'").bind(usuario.id),
+      nova.comando,
+      auditar(env, usuario.id, "usuario", usuario.id, "senha_recuperada", "usuario", usuario.id)
+    ]);
+    return json({ usuario, codigo }, 200, { "set-cookie": nova.cookie });
+  }
+
   const sessao = await exigirSessao(req, env);
   const dono = sessao.usuario_id;
+  const saiu = { "set-cookie": `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` };
+
+  if (rota === "POST /api/perfil") {
+    const { fuso } = await lerCorpo(req);
+    if (typeof fuso === "string" && fuso.length <= 60) {
+      let valido = true;
+      try { new Intl.DateTimeFormat("en", { timeZone: fuso }); } catch { valido = false; }
+      if (valido) await env.DB.prepare("UPDATE usuarios SET fuso = ? WHERE id = ?").bind(fuso, dono).run();
+    }
+    const usuario = await env.DB.prepare("SELECT id, nome, email, recuperacao_hash IS NOT NULL AS tem_codigo FROM usuarios WHERE id = ?").bind(dono).first();
+    return json({ usuario });
+  }
+
+  if (rota === "POST /api/codigo" || rota === "DELETE /api/conta") {
+    const corpo = await lerCorpo(req);
+    const usuario = await env.DB.prepare("SELECT id, senha_hash FROM usuarios WHERE id = ?").bind(dono).first();
+    await conferirComLimite(env, usuario, campoSenha(corpo.senha), 403, "Senha incorreta.");
+    if (rota === "POST /api/codigo") {
+      const codigo = segredo();
+      await env.DB.prepare("UPDATE usuarios SET recuperacao_hash = ? WHERE id = ?").bind(await sha256(codigo), dono).run();
+      return json({ codigo });
+    }
+    await env.DB.batch([
+      ...["registros", "chaves_agente", "sessoes", "auditoria"].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE usuario_id = ?`).bind(dono)),
+      env.DB.prepare("DELETE FROM usuarios WHERE id = ?").bind(dono)
+    ]);
+    return json({ ok: true }, 200, saiu);
+  }
+
+  if (rota === "GET /api/exportar") {
+    const { results } = await env.DB.prepare("SELECT dia, texto, autor, nome_agente, status, criado_em, editado_em FROM registros WHERE usuario_id = ? ORDER BY dia, criado_em").bind(dono).all();
+    return json({ exportado_em: agora(), registros: results });
+  }
+
+  if (rota === "GET /api/lembrancas") {
+    const dia = campoDia(url.searchParams.get("dia") ?? undefined);
+    let [ano, mes] = dia.split("-").map(Number);
+    if (--mes === 0) { mes = 12; ano--; }
+    const mesPassado = `${ano}-${String(mes).padStart(2, "0")}-${dia.slice(8)}`;
+    const { results } = await env.DB.prepare("SELECT id, texto, dia, autor, nome_agente, criado_em, editado_em FROM registros WHERE usuario_id = ? AND status = 'aprovado' AND dia < ? AND (dia = ? OR substr(dia, 6) = ?) ORDER BY dia DESC, criado_em LIMIT 50")
+      .bind(dono, dia, mesPassado, dia.slice(5)).all();
+    return json({ registros: results });
+  }
+
+  const umRegistro = /^(PUT|DELETE) \/api\/registros\/([0-9a-f-]{36})$/.exec(rota);
+  if (umRegistro) {
+    const [, metodo, id] = umRegistro;
+    let mudanca;
+    if (metodo === "PUT") {
+      const corpo = await lerCorpo(req);
+      mudanca = await env.DB.prepare("UPDATE registros SET texto = ?, dia = ?, editado_em = ? WHERE id = ? AND usuario_id = ? AND status = 'aprovado'")
+        .bind(campo(corpo.texto, 4000, "texto"), campoDia(corpo.dia ?? null), agora(), id, dono).run();
+    } else {
+      mudanca = await env.DB.prepare("DELETE FROM registros WHERE id = ? AND usuario_id = ?").bind(id, dono).run();
+    }
+    if (!mudanca.meta.changes) throw new Falha(404, "Não encontrado.");
+    return json({ ok: true });
+  }
 
   if (rota === "POST /api/sair") {
     await env.DB.prepare("UPDATE sessoes SET revogada_em = ? WHERE id = ? AND usuario_id = ?").bind(agora(), sessao.id, dono).run();

@@ -21,6 +21,8 @@ h3{font-size:.95rem;margin:1.25rem 0 .5rem;color:var(--suave)}
 form{display:grid;gap:.9rem;margin-top:1rem}
 label{display:grid;gap:.3rem;font-weight:600}
 label.opcao{display:flex;align-items:center;gap:.6rem;font-weight:400}
+details{margin-top:1rem}
+.caixa{border:2px dashed var(--agente);border-radius:.6rem;padding:1rem;margin:1rem 0}
 input,textarea{font:inherit;color:inherit;background:var(--folha);border:1px solid var(--linha);border-radius:.6rem;padding:.75rem;width:100%}
 input[type=checkbox]{width:1.25rem;height:1.25rem;accent-color:var(--agente)}
 textarea{min-height:11rem;resize:vertical;font-size:1.25rem;line-height:2rem;margin-top:.3rem}
@@ -65,12 +67,21 @@ small{display:block;color:var(--suave);font-size:.8rem;margin-top:.35rem}
 <button id="enviar">Entrar</button>
 </form>
 <p id="avisoConta" class="erro" role="alert"></p>
+<details><summary>Esqueci minha senha</summary>
+<form id="recuperar">
+<label>E-mail<input id="rEmail" type="email" required></label>
+<label>Código de recuperação<input id="rCodigo" autocomplete="off" required></label>
+<label>Nova senha<input id="rSenha" type="password" autocomplete="new-password" minlength="5" maxlength="128" required></label>
+<button>Trocar senha</button>
+</form><p id="avisoRec" class="erro" role="alert"></p></details>
 </section>
 
 <section id="area" hidden>
+<div id="codigoBox" class="caixa" hidden><strong>Guarde este código. Ele troca sua senha e não aparece de novo.</strong><input id="codigo" readonly aria-label="Código de recuperação"><button id="okCodigo" type="button">Já guardei</button></div>
 <p id="ola"></p>
 <h1 id="hoje"></h1>
 <div id="mes" aria-label="Dias deste mês com registro"></div>
+<label>Dia (vazio é hoje)<input id="dia" type="date"></label>
 <label for="texto">O que rolou hoje?</label>
 <textarea id="texto" maxlength="4000"></textarea>
 <button id="guardar" type="button">Guardar</button>
@@ -86,6 +97,10 @@ small{display:block;color:var(--suave);font-size:.8rem;margin-top:.35rem}
 <button id="resumir" class="claro" type="button">Resumir meu mês</button>
 <div id="resumo" role="status" hidden></div>
 
+<div id="blocoLembrancas" hidden><h2>Neste dia</h2><div id="lembrancas"></div></div>
+<h2>Buscar</h2>
+<form id="buscar"><label>Palavra<input id="busca" type="search" maxlength="100" required></label><button>Buscar</button></form>
+<div id="achados"></div>
 <h2>Meus dias</h2>
 <div id="lista"></div>
 <button id="mais" class="claro" type="button" hidden>Ver mais antigos</button>
@@ -109,6 +124,13 @@ small{display:block;color:var(--suave);font-size:.8rem;margin-top:.35rem}
 </div>
 <p id="avisoChave" role="status"></p>
 <div id="chaves"></div>
+
+<h2>Minha conta</h2>
+<div class="acoes"><button id="expTxt" class="claro" type="button">Exportar texto</button><button id="expJson" class="claro" type="button">Exportar JSON</button></div>
+<form id="fCodigo"><label>Senha atual<input id="senhaAtual" type="password" autocomplete="current-password" required></label>
+<button value="codigo">Gerar novo código de recuperação</button>
+<button value="excluir" class="claro">Excluir minha conta</button></form>
+<p id="avisoMinha" class="erro" role="alert"></p>
 </section>
 </main>
 <footer>O que você guarda é seu.</footer>
@@ -116,11 +138,15 @@ small{display:block;color:var(--suave);font-size:.8rem;margin-top:.35rem}
 (()=>{
 const $=id=>document.getElementById(id);
 const criar=(tag,texto,classe)=>{const e=document.createElement(tag);if(texto)e.textContent=texto;if(classe)e.className=classe;return e};
-const hojeIso=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Manaus",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const FUSO=Intl.DateTimeFormat().resolvedOptions().timeZone||"America/Manaus";
+const hojeIso=()=>new Intl.DateTimeFormat("en-CA",{timeZone:FUSO,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const data=dia=>new Date(dia+"T12:00:00");
 const formato=(d,o)=>d.toLocaleDateString("pt-BR",o);
 const autor=r=>r.autor==="agente"?"Agente "+r.nome_agente:"Você";
-let registros=[],paginas=1,temMais=false,pedido=0,modoCriar=false;
+let registros=[],paginas=1,temMais=false,pedido=0,modoCriar=false,eu=null,edicao=null;
+const rascunho=()=>{if(eu)try{sessionStorage.setItem("rascunho:"+eu.id,JSON.stringify({texto:$("texto").value,dia:$("dia").value,edicao}))}catch{}};
+const apagarRascunho=()=>{try{sessionStorage.removeItem("rascunho:"+eu.id)}catch{}eu=null};
+const mostrarCodigo=c=>{$("codigo").value=c;$("codigoBox").hidden=false;scrollTo(0,0)};
 
 const api=async(caminho,metodo="GET",corpo)=>{
 let r;
@@ -145,10 +171,34 @@ aviso.textContent=e.message;
 finally{botao.disabled=false}
 };
 
-const cartao=r=>{
+const cartao=(r,editavel)=>{
 const item=criar("article","",r.autor==="agente"?"agente":"");
 const hora=new Date(r.criado_em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
-item.append(criar("p",r.texto),criar("small",autor(r)+", guardado às "+hora));
+const botao=(rotulo,classe,onclick)=>{const b=criar("button",rotulo,classe);b.type="button";b.onclick=()=>onclick(b);return b};
+const acoes=criar("div","","acoes");
+const recarregar=async()=>{await carregar();await lembrar();$("achados").replaceChildren()};
+if(editavel&&edicao&&edicao.id===r.id){
+const t=criar("textarea"),d=criar("input");
+t.maxLength=4000;t.value=edicao.texto;d.type="date";d.value=edicao.dia;d.max=hojeIso();
+t.setAttribute("aria-label","Texto");d.setAttribute("aria-label","Dia");
+t.oninput=d.oninput=()=>{edicao={id:r.id,texto:t.value,dia:d.value};rascunho()};
+acoes.append(botao("Salvar","",b=>tentar(b,$("avisoLista"),async()=>{
+await api("/api/registros/"+r.id,"PUT",{texto:edicao.texto,dia:edicao.dia});
+edicao=null;rascunho();await recarregar();
+})),botao("Cancelar","claro",()=>{edicao=null;rascunho();carregar()}));
+item.append(d,t,acoes);
+return item;
+}
+item.append(criar("p",r.texto),criar("small",autor(r)+", "+formato(data(r.dia))+", guardado às "+hora+(r.editado_em?", editado":"")));
+if(editavel){
+let certeza=false;
+acoes.append(botao("Editar","claro",()=>{edicao={id:r.id,texto:r.texto,dia:r.dia};rascunho();carregar()}),
+botao("Apagar","claro",b=>{
+if(!certeza){certeza=true;b.textContent="Confirmar: apagar";return}
+tentar(b,$("avisoLista"),async()=>{await api("/api/registros/"+r.id,"DELETE");await recarregar()});
+}));
+item.append(acoes);
+}
 return item;
 };
 
@@ -164,7 +214,7 @@ registros.forEach(r=>{
 const d=data(r.dia),m=formato(d,{month:"long",year:"numeric"});
 if(m!==mes){mes=m;$("lista").append(criar("h2",m))}
 if(r.dia!==dia){dia=r.dia;$("lista").append(criar("h3",formato(d,{weekday:"long",day:"numeric"})))}
-$("lista").append(cartao(r));
+$("lista").append(cartao(r,true));
 });
 if(!registros.length)$("lista").append(criar("p","Nada guardado ainda. Comece pelo dia de hoje.","suave"));
 $("mais").hidden=!temMais;
@@ -201,6 +251,25 @@ paginas=pagina;
 temMais=resposta.mais;
 $("resumo").hidden=true;
 desenhar(pendentes.registros);
+};
+
+const lembrar=async()=>{
+const {registros:l}=await api("/api/lembrancas?dia="+hojeIso());
+$("blocoLembrancas").hidden=!l.length;
+$("lembrancas").replaceChildren(...l.map(r=>cartao(r)));
+};
+
+const extras=async()=>{
+eu=(await api("/api/perfil","POST",{fuso:FUSO})).usuario;
+$("ola").textContent="Oi, "+eu.nome+". Hoje é";
+$("dia").max=hojeIso();
+try{
+const r=JSON.parse(sessionStorage.getItem("rascunho:"+eu.id));
+if(r&&!$("texto").value){$("texto").value=r.texto;$("dia").value=r.dia;edicao=r.edicao}
+}catch{}
+if(!eu.tem_codigo)$("avisoMinha").textContent="Sua conta ainda não tem código de recuperação. Gere um aqui.";
+await carregar();
+await lembrar();
 };
 
 const carregarChaves=async()=>{
@@ -241,7 +310,7 @@ $("hoje").textContent=formato(data(hojeIso()),{weekday:"long",day:"numeric",mont
 
 const abrirArea=async nome=>{
 mostrarArea(nome);
-for(const [acao,aviso] of [[carregar,$("avisoLista")],[carregarChaves,$("avisoChave")]]){
+for(const [acao,aviso] of [[extras,$("avisoLista")],[carregarChaves,$("avisoChave")]]){
 try{await acao()}
 catch(e){if(e.status===401)return expirou();aviso.textContent=e.message}
 }
@@ -265,7 +334,8 @@ e.preventDefault();
 tentar($("enviar"),$("avisoConta"),async()=>{
 const corpo={email:$("email").value.trim(),senha:$("senha").value};
 if(modoCriar)corpo.nome=$("nome").value.trim();
-const {usuario}=await api(modoCriar?"/api/conta":"/api/entrar","POST",corpo);
+const {usuario,codigo}=await api(modoCriar?"/api/conta":"/api/entrar","POST",corpo);
+if(codigo)mostrarCodigo(codigo);
 $("conta").reset();
 await abrirArea(usuario.nome);
 });
@@ -275,10 +345,10 @@ $("guardar").onclick=()=>{
 const texto=$("texto").value.trim();
 if(!texto){$("avisoTexto").textContent="Escreva algo antes de guardar.";return}
 tentar($("guardar"),$("avisoTexto"),async()=>{
-await api("/api/registros","POST",{texto});
-$("texto").value="";
-$("avisoTexto").textContent="Guardado no dia de hoje.";
-try{await carregar()}
+await api("/api/registros","POST",{texto,dia:$("dia").value||hojeIso()});
+$("texto").value="";$("dia").value="";rascunho();
+$("avisoTexto").textContent="Guardado.";
+try{await carregar();await lembrar()}
 catch(e){if(e.status===401)return expirou();$("avisoTexto").textContent="Guardado. A lista não atualizou: "+e.message}
 });
 };
@@ -321,10 +391,61 @@ addEventListener("pagehide",esconderChave);
 
 $("sair").onclick=()=>tentar($("sair"),$("avisoLista"),async()=>{
 await api("/api/sair","POST");
+apagarRascunho();
 $("area").hidden=true;
 esconderChave();
 location.reload();
 });
+
+$("texto").oninput=$("dia").oninput=rascunho;
+$("okCodigo").onclick=()=>{$("codigo").value="";$("codigoBox").hidden=true};
+
+$("recuperar").onsubmit=e=>{
+e.preventDefault();
+tentar(e.submitter,$("avisoRec"),async()=>{
+const {usuario,codigo}=await api("/api/recuperar","POST",{email:$("rEmail").value.trim(),codigo:$("rCodigo").value.trim(),senha:$("rSenha").value});
+$("recuperar").reset();
+mostrarCodigo(codigo);
+await abrirArea(usuario.nome);
+});
+};
+
+$("buscar").onsubmit=e=>{
+e.preventDefault();
+tentar(e.submitter,$("avisoLista"),async()=>{
+const termo=encodeURIComponent($("busca").value.trim());
+const achados=[];
+let pagina=0,r;
+do{r=await api("/api/registros?limite=100&busca="+termo+"&pagina="+(++pagina));achados.push(...r.registros)}while(r.mais);
+$("achados").replaceChildren(...(achados.length?achados.map(x=>cartao(x)):[criar("p","Nada encontrado. Tente outra palavra.","suave")]));
+});
+};
+
+const baixar=(nome,tipo,conteudo)=>{
+const a=criar("a");
+a.href=URL.createObjectURL(new Blob([conteudo],{type:tipo}));
+a.download=nome;document.body.append(a);a.click();a.remove();
+setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+const exportar=(botao,txt)=>tentar(botao,$("avisoMinha"),async()=>{
+const d=await api("/api/exportar");
+if(txt)baixar("guardei-aqui.txt","text/plain;charset=utf-8",d.registros.map(r=>r.dia+" | "+autor(r)+(r.status==="aprovado"?"":" ("+r.status+")")+"\n"+r.texto).join("\n\n"));
+else baixar("guardei-aqui.json","application/json",JSON.stringify(d,null,2));
+});
+$("expTxt").onclick=e=>exportar(e.target,true);
+$("expJson").onclick=e=>exportar(e.target,false);
+
+let excluirCerto=false;
+$("fCodigo").onsubmit=e=>{
+e.preventDefault();
+const b=e.submitter,excluir=b.value==="excluir";
+if(excluir&&!excluirCerto){excluirCerto=true;b.textContent="Confirmar: apagar tudo para sempre";return}
+tentar(b,$("avisoMinha"),async()=>{
+const r=await api(excluir?"/api/conta":"/api/codigo",excluir?"DELETE":"POST",{senha:$("senhaAtual").value});
+$("fCodigo").reset();
+if(excluir){apagarRascunho();location.reload()}else mostrarCodigo(r.codigo);
+});
+};
 
 document.addEventListener("visibilitychange",()=>{
 if(document.visibilityState==="visible"&&!$("area").hidden)carregar().catch(e=>{if(e.status===401)expirou();else $("avisoLista").textContent=e.message});
@@ -336,6 +457,7 @@ if(venceu)history.replaceState(null,"",location.pathname);
 try{
 await carregar();
 mostrarArea("");
+await extras();
 await carregarChaves();
 }catch(e){
 if(!$("area").hidden){if(e.status===401)return expirou();$("avisoChave").textContent=e.message;return}

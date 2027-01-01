@@ -3,6 +3,8 @@ CREATE TABLE usuarios (
   nome TEXT NOT NULL CHECK (length(trim(nome)) BETWEEN 1 AND 60),
   email TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(email) BETWEEN 3 AND 120),
   senha_hash TEXT NOT NULL,
+  recuperacao_hash TEXT,
+  fuso TEXT NOT NULL DEFAULT 'America/Manaus',
   criado_em TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
@@ -31,6 +33,7 @@ CREATE TABLE registros (
   status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('aprovado','pendente','descartado')),
   criado_em TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   decidido_em TEXT,
+  editado_em TEXT,
   FOREIGN KEY (chave_id, usuario_id) REFERENCES chaves_agente(id, usuario_id),
   CHECK (
     (autor = 'usuario' AND chave_id IS NULL AND nome_agente IS NULL)
