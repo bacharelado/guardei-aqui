@@ -47,6 +47,16 @@ small{display:block;color:var(--suave);font-size:.8rem;margin-top:.35rem}
 #nova input{font-family:monospace;margin-top:.5rem}
 .erro{color:var(--erro);margin-top:.5rem}
 .suave,footer{color:var(--suave);font-size:.875rem}
+.links{display:flex;gap:1.25rem}
+.links button{border:0;background:none;color:var(--suave);padding:.5rem 0 0;font-size:.875rem;font-weight:400;text-decoration:underline}
+summary{cursor:pointer;padding:.5rem 0}
+.secao>summary{font-size:1.375rem;font-weight:700;margin-top:1.5rem}
+#codigo{display:block;font-family:monospace;background:var(--folha);border:1px solid var(--linha);border-radius:.6rem;padding:.75rem;margin-top:.75rem;word-break:break-all;user-select:all}
+#buscar{display:flex;gap:.5rem;margin:0 0 1rem}
+#buscar input{flex:1;min-width:0}
+#achados:not(:empty){border-bottom:2px solid var(--linha);padding-bottom:1rem;margin-bottom:1rem}
+#fExcluir{margin-top:2.5rem;padding-top:1rem;border-top:1px solid var(--linha)}
+button.perigo{background:transparent;border-color:var(--erro);color:var(--erro)}
 </style>
 </head>
 <body>
@@ -77,13 +87,13 @@ small{display:block;color:var(--suave);font-size:.8rem;margin-top:.35rem}
 </section>
 
 <section id="area" hidden>
-<div id="codigoBox" class="caixa" hidden><strong>Guarde este código. Ele troca sua senha e não aparece de novo.</strong><input id="codigo" readonly aria-label="Código de recuperação"><button id="okCodigo" type="button">Já guardei</button></div>
+<div id="codigoBox" class="caixa" hidden><strong>Guarde este código. Ele troca sua senha e não aparece de novo.</strong><output id="codigo" aria-label="Código de recuperação"></output><div class="acoes"><button id="copiarCodigo" type="button">Copiar</button><button id="okCodigo" class="claro" type="button">Já guardei</button></div></div>
 <p id="ola"></p>
 <h1 id="hoje"></h1>
 <div id="mes" aria-label="Dias deste mês com registro"></div>
-<label>Dia (vazio é hoje)<input id="dia" type="date"></label>
 <label for="texto">O que rolou hoje?</label>
 <textarea id="texto" maxlength="4000"></textarea>
+<details id="outroDia"><summary class="suave">Escrever sobre outro dia</summary><label>Dia<input id="dia" type="date"></label></details>
 <button id="guardar" type="button">Guardar</button>
 <p id="avisoTexto" role="status"></p>
 
@@ -98,15 +108,14 @@ small{display:block;color:var(--suave);font-size:.8rem;margin-top:.35rem}
 <div id="resumo" role="status" hidden></div>
 
 <div id="blocoLembrancas" hidden><h2>Neste dia</h2><div id="lembrancas"></div></div>
-<h2>Buscar</h2>
-<form id="buscar"><label>Palavra<input id="busca" type="search" maxlength="100" required></label><button>Buscar</button></form>
-<div id="achados"></div>
 <h2>Meus dias</h2>
+<form id="buscar"><input id="busca" type="search" maxlength="100" required placeholder="Uma palavra" aria-label="Palavra para buscar"><button class="claro">Buscar</button></form>
+<div id="achados"></div>
 <div id="lista"></div>
 <button id="mais" class="claro" type="button" hidden>Ver mais antigos</button>
 <p id="avisoLista" class="erro" role="alert"></p>
 
-<h2>Meu agente</h2>
+<details class="secao" id="secAgente"><summary>Meu agente</summary>
 <form id="gerar">
 <label>Nome do agente<input id="nomeAgente" maxlength="60" required autocomplete="off"></label>
 <label class="opcao"><input id="escrever" type="checkbox" checked>Pode escrever</label>
@@ -124,13 +133,17 @@ small{display:block;color:var(--suave);font-size:.8rem;margin-top:.35rem}
 </div>
 <p id="avisoChave" role="status"></p>
 <div id="chaves"></div>
+</details>
 
-<h2>Minha conta</h2>
+<details class="secao" id="secConta"><summary>Minha conta</summary>
 <div class="acoes"><button id="expTxt" class="claro" type="button">Exportar texto</button><button id="expJson" class="claro" type="button">Exportar JSON</button></div>
 <form id="fCodigo"><label>Senha atual<input id="senhaAtual" type="password" autocomplete="current-password" required></label>
-<button value="codigo">Gerar novo código de recuperação</button>
-<button value="excluir" class="claro">Excluir minha conta</button></form>
+<button>Gerar novo código de recuperação</button></form>
 <p id="avisoMinha" class="erro" role="alert"></p>
+<form id="fExcluir"><label>Senha para excluir a conta<input id="senhaExcluir" type="password" autocomplete="current-password" required></label>
+<button class="perigo">Excluir minha conta</button></form>
+<p id="avisoExcluir" class="erro" role="alert"></p>
+</details>
 </section>
 </main>
 <footer>O que você guarda é seu.</footer>
@@ -146,7 +159,7 @@ const autor=r=>r.autor==="agente"?"Agente "+r.nome_agente:"Você";
 let registros=[],paginas=1,temMais=false,pedido=0,modoCriar=false,eu=null,edicao=null;
 const rascunho=()=>{if(eu)try{sessionStorage.setItem("rascunho:"+eu.id,JSON.stringify({texto:$("texto").value,dia:$("dia").value,edicao}))}catch{}};
 const apagarRascunho=()=>{try{sessionStorage.removeItem("rascunho:"+eu.id)}catch{}eu=null};
-const mostrarCodigo=c=>{$("codigo").value=c;$("codigoBox").hidden=false;scrollTo(0,0)};
+const mostrarCodigo=c=>{$("codigo").value=c;$("copiarCodigo").textContent="Copiar";$("codigoBox").hidden=false;scrollTo(0,0)};
 
 const api=async(caminho,metodo="GET",corpo)=>{
 let r;
@@ -192,8 +205,9 @@ return item;
 item.append(criar("p",r.texto),criar("small",autor(r)+", "+formato(data(r.dia))+", guardado às "+hora+(r.editado_em?", editado":"")));
 if(editavel){
 let certeza=false;
-acoes.append(botao("Editar","claro",()=>{edicao={id:r.id,texto:r.texto,dia:r.dia};rascunho();carregar()}),
-botao("Apagar","claro",b=>{
+acoes.className="links";
+acoes.append(botao("Editar","",()=>{edicao={id:r.id,texto:r.texto,dia:r.dia};rascunho();carregar()}),
+botao("Apagar","",b=>{
 if(!certeza){certeza=true;b.textContent="Confirmar: apagar";return}
 tentar(b,$("avisoLista"),async()=>{await api("/api/registros/"+r.id,"DELETE");await recarregar()});
 }));
@@ -267,7 +281,8 @@ try{
 const r=JSON.parse(sessionStorage.getItem("rascunho:"+eu.id));
 if(r&&!$("texto").value){$("texto").value=r.texto;$("dia").value=r.dia;edicao=r.edicao}
 }catch{}
-if(!eu.tem_codigo)$("avisoMinha").textContent="Sua conta ainda não tem código de recuperação. Gere um aqui.";
+$("outroDia").open=!!$("dia").value;
+if(!eu.tem_codigo){$("secConta").open=true;$("avisoMinha").textContent="Sua conta ainda não tem código de recuperação. Gere um aqui."}
 await carregar();
 await lembrar();
 };
@@ -346,7 +361,7 @@ const texto=$("texto").value.trim();
 if(!texto){$("avisoTexto").textContent="Escreva algo antes de guardar.";return}
 tentar($("guardar"),$("avisoTexto"),async()=>{
 await api("/api/registros","POST",{texto,dia:$("dia").value||hojeIso()});
-$("texto").value="";$("dia").value="";rascunho();
+$("texto").value="";$("dia").value="";$("outroDia").open=false;rascunho();
 $("avisoTexto").textContent="Guardado.";
 try{await carregar();await lembrar()}
 catch(e){if(e.status===401)return expirou();$("avisoTexto").textContent="Guardado. A lista não atualizou: "+e.message}
@@ -417,7 +432,7 @@ const termo=encodeURIComponent($("busca").value.trim());
 const achados=[];
 let pagina=0,r;
 do{r=await api("/api/registros?limite=100&busca="+termo+"&pagina="+(++pagina));achados.push(...r.registros)}while(r.mais);
-$("achados").replaceChildren(...(achados.length?achados.map(x=>cartao(x)):[criar("p","Nada encontrado. Tente outra palavra.","suave")]));
+$("achados").replaceChildren(criar("h3","Resultados da busca"),...(achados.length?achados.map(x=>cartao(x)):[criar("p","Nada encontrado. Tente outra palavra.","suave")]));
 });
 };
 
@@ -435,17 +450,33 @@ else baixar("guardei-aqui.json","application/json",JSON.stringify(d,null,2));
 $("expTxt").onclick=e=>exportar(e.target,true);
 $("expJson").onclick=e=>exportar(e.target,false);
 
-let excluirCerto=false;
 $("fCodigo").onsubmit=e=>{
 e.preventDefault();
-const b=e.submitter,excluir=b.value==="excluir";
-if(excluir&&!excluirCerto){excluirCerto=true;b.textContent="Confirmar: apagar tudo para sempre";return}
-tentar(b,$("avisoMinha"),async()=>{
-const r=await api(excluir?"/api/conta":"/api/codigo",excluir?"DELETE":"POST",{senha:$("senhaAtual").value});
+tentar(e.submitter,$("avisoMinha"),async()=>{
+const {codigo}=await api("/api/codigo","POST",{senha:$("senhaAtual").value});
 $("fCodigo").reset();
-if(excluir){apagarRascunho();location.reload()}else mostrarCodigo(r.codigo);
+mostrarCodigo(codigo);
 });
 };
+
+let excluirCerto=false;
+$("fExcluir").onsubmit=e=>{
+e.preventDefault();
+const b=e.submitter;
+if(!excluirCerto){excluirCerto=true;b.textContent="Confirmar: apagar tudo para sempre";return}
+tentar(b,$("avisoExcluir"),async()=>{
+await api("/api/conta","DELETE",{senha:$("senhaExcluir").value});
+apagarRascunho();
+location.reload();
+});
+};
+
+$("copiarCodigo").onclick=async e=>{
+try{await navigator.clipboard.writeText($("codigo").value);e.target.textContent="Copiado"}
+catch{getSelection().selectAllChildren($("codigo"));e.target.textContent="Selecionado, copie"}
+};
+$("busca").oninput=()=>{if(!$("busca").value)$("achados").replaceChildren()};
+$("outroDia").ontoggle=()=>{if(!$("outroDia").open){$("dia").value="";rascunho()}};
 
 document.addEventListener("visibilitychange",()=>{
 if(document.visibilityState==="visible"&&!$("area").hidden)carregar().catch(e=>{if(e.status===401)expirou();else $("avisoLista").textContent=e.message});
@@ -460,7 +491,7 @@ mostrarArea("");
 await extras();
 await carregarChaves();
 }catch(e){
-if(!$("area").hidden){if(e.status===401)return expirou();$("avisoChave").textContent=e.message;return}
+if(!$("area").hidden){if(e.status===401)return expirou();$("avisoLista").textContent=e.message;return}
 $("carregando").hidden=true;
 $("entrada").hidden=false;
 $("avisoConta").textContent=e.status!==401?e.message:venceu?"Sua sessão terminou. Entre de novo.":"";
