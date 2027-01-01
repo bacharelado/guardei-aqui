@@ -377,10 +377,24 @@ $("resumir").onclick=()=>tentar($("resumir"),$("avisoLista"),async()=>{
 await carregar();
 const mes=hojeIso().slice(0,7),doMes=registros.filter(r=>r.dia.startsWith(mes)).reverse();
 const dias=new Map();
-doMes.forEach(r=>dias.set(r.dia,[...(dias.get(r.dia)||[]),r.texto]));
+doMes.forEach(r=>dias.set(r.dia,[...(dias.get(r.dia)||[]),r]));
 const meus=doMes.filter(r=>r.autor==="usuario").length;
-const linhas=[...dias].map(([k,v])=>{const t=v.join(" ").replace(/\s+/g," ");return "Dia "+Number(k.slice(8))+": "+(t.length>90?t.slice(0,90).trim()+"…":t)});
-$("resumo").textContent=doMes.length?"Registros em "+formato(data(mes+"-01"),{month:"long"})+": "+doMes.length+"\nDias com registro: "+dias.size+"\nEscritos por você: "+meus+"\nEscritos pelo agente: "+(doMes.length-meus)+"\n\n"+linhas.join("\n"):"Ainda não há registros neste mês.";
+$("resumo").replaceChildren();
+if(!doMes.length){
+$("resumo").textContent="Ainda não há registros neste mês.";
+}else{
+$("resumo").append(criar("p","Registros em "+formato(data(mes+"-01"),{month:"long",year:"numeric"})+": "+doMes.length+"\nDias com registro: "+dias.size+"\nEscritos por você: "+meus+"\nEscritos pelo agente: "+(doMes.length-meus)+"\nAbra um dia para ler todos os registros."));
+for(const [dia,entradas] of dias){
+const detalhe=criar("details");
+detalhe.append(criar("summary",formato(data(dia),{weekday:"long",day:"numeric"})+" · "+entradas.length+" registro"+(entradas.length===1?"":"s")));
+entradas.forEach(r=>{
+const item=criar("article","",r.autor==="agente"?"agente":"");
+item.append(criar("p",r.texto),criar("small",autor(r)));
+detalhe.append(item);
+});
+$("resumo").append(detalhe);
+}
+}
 $("resumo").hidden=false;
 });
 
