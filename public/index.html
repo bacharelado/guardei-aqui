@@ -94,7 +94,8 @@ small{display:block;color:var(--suave);font-size:.8rem;margin-top:.35rem}
 <h2>Meu agente</h2>
 <form id="gerar">
 <label>Nome do agente<input id="nomeAgente" maxlength="60" required autocomplete="off"></label>
-<label class="opcao"><input id="escrever" type="checkbox" checked>Pode escrever (você aprova antes)</label>
+<label class="opcao"><input id="escrever" type="checkbox" checked>Pode escrever</label>
+<label class="opcao"><input id="automatico" type="checkbox">Automático: entra direto, sem você aprovar</label>
 <label class="opcao"><input id="consultar" type="checkbox">Pode consultar seus registros</label>
 <button id="criarChave">Gerar chave</button>
 </form>
@@ -206,7 +207,7 @@ const carregarChaves=async()=>{
 const {chaves}=await api("/api/chaves");
 $("chaves").replaceChildren(...chaves.map(c=>{
 const item=criar("article");
-const pode=[c.pode_escrever?"escrever":"",c.pode_consultar?"consultar":""].filter(Boolean).join(" e ");
+const pode=[c.pode_escrever?(c.auto_aprovar?"escrever automático":"escrever"):"",c.pode_consultar?"consultar":""].filter(Boolean).join(" e ");
 const uso=c.ultimo_uso_em?"Último uso em "+formato(new Date(c.ultimo_uso_em)):"Nunca usada";
 item.append(criar("p",c.nome_agente),criar("small","Pode "+pode+". "+(c.revogada_em?"Revogada.":uso+".")));
 if(!c.revogada_em){
@@ -301,7 +302,7 @@ $("resumo").hidden=false;
 $("gerar").onsubmit=e=>{
 e.preventDefault();
 tentar($("criarChave"),$("avisoChave"),async()=>{
-const corpo={nome:$("nomeAgente").value.trim(),escrever:$("escrever").checked,consultar:$("consultar").checked};
+const corpo={nome:$("nomeAgente").value.trim(),escrever:$("escrever").checked,consultar:$("consultar").checked,automatico:$("automatico").checked};
 if(!corpo.escrever&&!corpo.consultar)throw new Error("Escolha ao menos uma permissão.");
 const {chave}=await api("/api/chaves","POST",corpo);
 $("chave").value=chave;

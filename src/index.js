@@ -133,7 +133,7 @@ async function exigirSessao(req, env) {
 async function exigirChave(req, env, permissao) {
   const achado = /^Bearer (ga_[A-Za-z0-9_-]{43})$/.exec(req.headers.get("authorization") || "");
   if (!achado) throw new Falha(401, "Chave inválida.");
-  const chave = await env.DB.prepare("SELECT id, usuario_id, nome_agente, pode_escrever, pode_consultar FROM chaves_agente WHERE chave_hash = ? AND revogada_em IS NULL")
+  const chave = await env.DB.prepare("SELECT id, usuario_id, nome_agente, pode_escrever, pode_consultar, auto_aprovar FROM chaves_agente WHERE chave_hash = ? AND revogada_em IS NULL")
     .bind(await sha256(achado[1])).first();
   if (!chave) throw new Falha(401, "Chave inválida.");
   if (chave[permissao] !== 1) throw new Falha(403, "Chave sem permissão.");
@@ -162,13 +162,14 @@ async function rotear(req, env) {
     const texto = campo(corpo.texto, 4000, "texto");
     const dia = campoDia(corpo.dia);
     const id = uuid();
+    const status = chave.auto_aprovar === 1 ? "aprovado" : "pendente";
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO registros (id, usuario_id, texto, dia, autor, chave_id, nome_agente, status) VALUES (?, ?, ?, ?, 'agente', ?, ?, 'pendente')")
-        .bind(id, chave.usuario_id, texto, dia, chave.id, chave.nome_agente),
+      env.DB.prepare("INSERT INTO registros (id, usuario_id, texto, dia, autor, chave_id, nome_agente, status) VALUES (?, ?, ?, ?, 'agente', ?, ?, ?)")
+        .bind(id, chave.usuario_id, texto, dia, chave.id, chave.nome_agente, status),
       env.DB.prepare("UPDATE chaves_agente SET ultimo_uso_em = ? WHERE id = ?").bind(agora(), chave.id),
       auditar(env, chave.usuario_id, "agente", chave.id, "push_agente", "registro", id)
     ]);
-    return json({ id, status: "pendente" }, 201);
+    return json({ id, status }, 201);
   }
 
   if (rota === "GET /api/consulta") {
@@ -251,19 +252,20 @@ async function rotear(req, env) {
     const nome = campo(corpo.nome, 60, "nome");
     const escrever = corpo.escrever === true ? 1 : 0;
     const consultar = corpo.consultar === true ? 1 : 0;
+    const automatico = corpo.automatico === true && escrever ? 1 : 0;
     if (!escrever && !consultar) throw new Falha(400, "Escolha ao menos uma permissão.");
     const id = uuid();
     const chave = `ga_${segredo()}`;
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO chaves_agente (id, usuario_id, nome_agente, chave_hash, pode_escrever, pode_consultar) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(id, dono, nome, await sha256(chave), escrever, consultar),
+      env.DB.prepare("INSERT INTO chaves_agente (id, usuario_id, nome_agente, chave_hash, pode_escrever, pode_consultar, auto_aprovar) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(id, dono, nome, await sha256(chave), escrever, consultar, automatico),
       auditar(env, dono, "usuario", dono, "chave_gerada", "chave", id)
     ]);
-    return json({ id, nome, escrever: !!escrever, consultar: !!consultar, chave }, 201);
+    return json({ id, nome, escrever: !!escrever, consultar: !!consultar, automatico: !!automatico, chave }, 201);
   }
 
   if (rota === "GET /api/chaves") {
-    const { results } = await env.DB.prepare("SELECT id, nome_agente, pode_escrever, pode_consultar, criada_em, ultimo_uso_em, revogada_em FROM chaves_agente WHERE usuario_id = ? ORDER BY criada_em DESC")
+    const { results } = await env.DB.prepare("SELECT id, nome_agente, pode_escrever, pode_consultar, auto_aprovar, criada_em, ultimo_uso_em, revogada_em FROM chaves_agente WHERE usuario_id = ? ORDER BY criada_em DESC")
       .bind(dono).all();
     return json({ chaves: results });
   }

@@ -13,6 +13,7 @@ CREATE TABLE chaves_agente (
   chave_hash TEXT NOT NULL UNIQUE,
   pode_escrever INTEGER NOT NULL DEFAULT 0 CHECK (pode_escrever IN (0,1)),
   pode_consultar INTEGER NOT NULL DEFAULT 0 CHECK (pode_consultar IN (0,1)),
+  auto_aprovar INTEGER NOT NULL DEFAULT 0 CHECK (auto_aprovar IN (0,1)),
   criada_em TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   ultimo_uso_em TEXT,
   revogada_em TEXT,
