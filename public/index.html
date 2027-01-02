@@ -741,7 +741,7 @@ summary {
 <h1 id="hoje"></h1>
 <div id="mes" aria-label="Dias deste mês com registro"></div>
 <label for="texto">O que rolou hoje?</label>
-<textarea id="texto" maxlength="4000"></textarea>
+<textarea id="texto" maxlength="1000000"></textarea>
 <details id="outroDia"><summary class="suave">Escrever sobre outro dia</summary><label>Dia<input id="dia" type="date"></label></details>
 <button id="guardar" type="button">Guardar</button>
 <p id="avisoTexto" role="status"></p>
@@ -841,7 +841,7 @@ const acoes=criar("div","","acoes");
 const recarregar=async()=>{await carregar();await lembrar();$("achados").replaceChildren()};
 if(editavel&&edicao&&edicao.id===r.id){
 const t=criar("textarea"),d=criar("input");
-t.maxLength=4000;t.value=edicao.texto;d.type="date";d.value=edicao.dia;d.max=hojeIso();
+t.maxLength=1000000;t.value=edicao.texto;d.type="date";d.value=edicao.dia;d.max=hojeIso();
 t.setAttribute("aria-label","Texto");d.setAttribute("aria-label","Dia");
 t.oninput=d.oninput=()=>{edicao={id:r.id,texto:t.value,dia:d.value};rascunho()};
 acoes.append(botao("Salvar","",b=>tentar(b,$("avisoLista"),async()=>{
