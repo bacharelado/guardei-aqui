@@ -2,7 +2,7 @@ const DIAS_SESSAO = 30;
 const ITERACOES = 100000;
 const TENTATIVAS_MAXIMAS = 10;
 const JANELA_TENTATIVAS_MS = 15 * 60000;
-const CORPO_MAXIMO = 32768;
+const CORPO_MAXIMO = 4194304;
 const COOKIE = "__Host-sessao";
 const FUSO = "America/Manaus";
 
@@ -177,7 +177,7 @@ async function rotear(req, env) {
   if (rota === "POST /api/push") {
     const chave = await exigirChave(req, env, "pode_escrever");
     const corpo = await lerCorpo(req);
-    const texto = campo(corpo.texto, 4000, "texto");
+    const texto = campo(corpo.texto, 1000000, "texto");
     const dono = await env.DB.prepare("SELECT fuso FROM usuarios WHERE id = ?").bind(chave.usuario_id).first();
     const dia = campoDia(corpo.dia, dono.fuso);
     const id = uuid();
@@ -304,7 +304,7 @@ async function rotear(req, env) {
     if (metodo === "PUT") {
       const corpo = await lerCorpo(req);
       mudanca = await env.DB.prepare("UPDATE registros SET texto = ?, dia = ?, editado_em = ? WHERE id = ? AND usuario_id = ? AND status = 'aprovado'")
-        .bind(campo(corpo.texto, 4000, "texto"), campoDia(corpo.dia ?? null), agora(), id, dono).run();
+        .bind(campo(corpo.texto, 1000000, "texto"), campoDia(corpo.dia ?? null), agora(), id, dono).run();
     } else {
       mudanca = await env.DB.prepare("DELETE FROM registros WHERE id = ? AND usuario_id = ?").bind(id, dono).run();
     }
@@ -324,7 +324,7 @@ async function rotear(req, env) {
 
   if (rota === "POST /api/registros") {
     const corpo = await lerCorpo(req);
-    const texto = campo(corpo.texto, 4000, "texto");
+    const texto = campo(corpo.texto, 1000000, "texto");
     const dia = campoDia(corpo.dia);
     const id = uuid();
     await env.DB.prepare("INSERT INTO registros (id, usuario_id, texto, dia, autor, status) VALUES (?, ?, ?, ?, 'usuario', 'aprovado')")
