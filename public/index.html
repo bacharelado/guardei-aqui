@@ -488,6 +488,25 @@ article.agente {
   background: linear-gradient(to right, var(--agente-clara), var(--folha) 18%);
 }
 
+article.mundo {
+  border-left: 4px solid var(--marca);
+}
+
+article.mundo h3 {
+  margin-top: 0;
+  color: var(--marca);
+  text-transform: capitalize;
+}
+
+article.mundo label {
+  margin-top: 0.85rem;
+}
+
+article.mundo textarea {
+  min-height: 4.5rem;
+  font-size: 1rem;
+}
+
 article p {
   white-space: pre-wrap;
   word-break: break-word;
@@ -764,6 +783,11 @@ summary {
 <button id="mais" class="claro" type="button" hidden>Ver mais antigos</button>
 <p id="avisoLista" class="erro" role="alert"></p>
 
+<h2>O Mundo</h2>
+<p class="suave">O que estava acontecendo no mundo, dia a dia, separado do seu diário. Escreva o que você achou em cada cartão.</p>
+<div id="mundo"></div>
+<p id="avisoMundo" class="erro" role="alert"></p>
+
 <details class="secao" id="secAgente"><summary>Meu agente</summary>
 <form id="gerar">
 <label>Nome do agente<input id="nomeAgente" maxlength="60" required autocomplete="off"></label>
@@ -916,6 +940,43 @@ $("resumo").hidden=true;
 desenhar(pendentes.registros);
 };
 
+const cartaoMundo=c=>{
+const item=criar("article","","mundo");
+const rotulo=criar("label","O que eu achei");
+const caixa=criar("textarea");
+caixa.maxLength=1000000;
+caixa.value=c.comentario||"";
+caixa.placeholder="Escreva aqui o que você achou desse dia no mundo.";
+rotulo.append(caixa);
+const acoes=criar("div","","acoes");
+const salvar=criar("button","Salvar o que eu achei");
+salvar.type="button";
+salvar.onclick=()=>tentar(salvar,$("avisoMundo"),async()=>{
+await api("/api/mundo/"+encodeURIComponent(c.id),"PUT",{comentario:caixa.value});
+$("avisoMundo").textContent="";
+await carregarMundo();
+});
+const apagar=criar("button","Apagar cartão","perigo");
+apagar.type="button";
+let certeza=false;
+apagar.onclick=()=>{
+if(!certeza){certeza=true;apagar.textContent="Confirmar: apagar cartão";return}
+tentar(apagar,$("avisoMundo"),async()=>{
+await api("/api/mundo/"+encodeURIComponent(c.id),"DELETE");
+await carregarMundo();
+});
+};
+acoes.append(salvar,apagar);
+item.append(criar("h3",formato(data(c.dia),{weekday:"long",day:"numeric",month:"long",year:"numeric"})),criar("p",c.noticias),rotulo,acoes);
+if(c.editado_em)item.append(criar("small","Editado em "+formato(new Date(c.editado_em))));
+return item;
+};
+
+const carregarMundo=async()=>{
+const {cartoes}=await api("/api/mundo");
+$("mundo").replaceChildren(...(cartoes.length?cartoes.map(cartaoMundo):[criar("p","Nenhum cartão do mundo ainda.","suave")]));
+};
+
 const lembrar=async()=>{
 const {registros:l}=await api("/api/lembrancas?dia="+hojeIso());
 $("blocoLembrancas").hidden=!l.length;
@@ -934,6 +995,7 @@ $("outroDia").open=!!$("dia").value;
 if(!eu.tem_codigo){$("secConta").open=true;$("avisoMinha").textContent="Sua conta ainda não tem código de recuperação. Gere um aqui."}
 await carregar();
 await lembrar();
+await carregarMundo();
 };
 
 const carregarChaves=async()=>{

@@ -197,6 +197,36 @@ async function rotear(req, env) {
     return listar(env, chave.usuario_id, url, "aprovado", 100, 500);
   }
 
+  if ((rota === "POST /api/mundo" || rota === "GET /api/mundo") && (req.headers.get("authorization") || "").startsWith("Bearer ")) {
+    if (rota === "GET /api/mundo") {
+      const chave = await exigirChave(req, env, "pode_consultar");
+      await env.DB.prepare("UPDATE chaves_agente SET ultimo_uso_em = ? WHERE id = ?").bind(agora(), chave.id).run();
+      const { results } = await env.DB.prepare("SELECT id, dia, noticias, comentario, criado_em, editado_em FROM mundo WHERE usuario_id = ? ORDER BY dia DESC LIMIT 500").bind(chave.usuario_id).all();
+      return json({ cartoes: results });
+    }
+    const chave = await exigirChave(req, env, "pode_escrever");
+    const corpo = await lerCorpo(req);
+    const noticias = campo(corpo.noticias, 1000000, "noticias");
+    const donoMundo = await env.DB.prepare("SELECT fuso FROM usuarios WHERE id = ?").bind(chave.usuario_id).first();
+    const dia = campoDia(corpo.dia, donoMundo.fuso);
+    const existente = await env.DB.prepare("SELECT id FROM mundo WHERE usuario_id = ? AND dia = ?").bind(chave.usuario_id, dia).first();
+    const id = existente ? existente.id : uuid();
+    if (existente) {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE mundo SET noticias = ?, editado_em = ? WHERE id = ? AND usuario_id = ?").bind(noticias, agora(), id, chave.usuario_id),
+        env.DB.prepare("UPDATE chaves_agente SET ultimo_uso_em = ? WHERE id = ?").bind(agora(), chave.id),
+        auditar(env, chave.usuario_id, "agente", chave.id, "mundo_atualizado", "mundo", id)
+      ]);
+    } else {
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO mundo (id, usuario_id, dia, noticias) VALUES (?, ?, ?, ?)").bind(id, chave.usuario_id, dia, noticias),
+        env.DB.prepare("UPDATE chaves_agente SET ultimo_uso_em = ? WHERE id = ?").bind(agora(), chave.id),
+        auditar(env, chave.usuario_id, "agente", chave.id, "mundo_criado", "mundo", id)
+      ]);
+    }
+    return json({ id, dia, atualizado: !!existente }, existente ? 200 : 201);
+  }
+
   const origem = req.headers.get("origin");
   if (req.method !== "GET" && origem && origem !== url.origin) throw new Falha(403, "Origem não permitida.");
 
@@ -276,7 +306,7 @@ async function rotear(req, env) {
       return json({ codigo });
     }
     await env.DB.batch([
-      ...["registros", "chaves_agente", "sessoes", "auditoria"].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE usuario_id = ?`).bind(dono)),
+      ...["mundo", "registros", "chaves_agente", "sessoes", "auditoria"].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE usuario_id = ?`).bind(dono)),
       env.DB.prepare("DELETE FROM usuarios WHERE id = ?").bind(dono)
     ]);
     return json({ ok: true }, 200, saiu);
@@ -307,6 +337,28 @@ async function rotear(req, env) {
         .bind(campo(corpo.texto, 1000000, "texto"), campoDia(corpo.dia ?? null), agora(), id, dono).run();
     } else {
       mudanca = await env.DB.prepare("DELETE FROM registros WHERE id = ? AND usuario_id = ?").bind(id, dono).run();
+    }
+    if (!mudanca.meta.changes) throw new Falha(404, "Não encontrado.");
+    return json({ ok: true });
+  }
+
+  if (rota === "GET /api/mundo") {
+    const { results } = await env.DB.prepare("SELECT id, dia, noticias, comentario, criado_em, editado_em FROM mundo WHERE usuario_id = ? ORDER BY dia DESC LIMIT 500").bind(dono).all();
+    return json({ cartoes: results });
+  }
+
+  const umCartao = /^(PUT|DELETE) \/api\/mundo\/([0-9a-f-]{36})$/.exec(rota);
+  if (umCartao) {
+    const [, metodo, id] = umCartao;
+    let mudanca;
+    if (metodo === "PUT") {
+      const corpo = await lerCorpo(req);
+      const comentario = typeof corpo.comentario === "string" ? corpo.comentario.trim() : "";
+      if ([...comentario].length > 1000000) throw new Falha(400, "Campo inválido: comentário.");
+      mudanca = await env.DB.prepare("UPDATE mundo SET comentario = ?, editado_em = ? WHERE id = ? AND usuario_id = ?")
+        .bind(comentario || null, agora(), id, dono).run();
+    } else {
+      mudanca = await env.DB.prepare("DELETE FROM mundo WHERE id = ? AND usuario_id = ?").bind(id, dono).run();
     }
     if (!mudanca.meta.changes) throw new Falha(404, "Não encontrado.");
     return json({ ok: true });
